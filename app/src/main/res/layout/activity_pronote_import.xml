@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0f0f1a"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <!-- Titre -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Import Pronote"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:layout_marginBottom="4dp"/>
+
+        <TextView
+            android:id="@+id/pronoteInfoText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Scanne le QR code généré depuis Pronote → Paramètres → Mon compte → Générer un QR code"
+            android:textSize="13sp"
+            android:textColor="#8899bb"
+            android:layout_marginBottom="20dp"/>
+
+        <!-- Status -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="#1a1a2e"
+            android:padding="12dp"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:id="@+id/pronoteStatusIcon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ℹ️"
+                android:textSize="18sp"
+                android:layout_marginEnd="10dp"/>
+
+            <TextView
+                android:id="@+id/pronoteStatusText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="En attente d'un QR code…"
+                android:textSize="13sp"
+                android:textColor="#c0d0e0"/>
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/pronoteProgressBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            android:layout_marginBottom="12dp"/>
+
+        <!-- Semaine -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Semaine à importer"
+            android:textSize="12sp"
+            android:textColor="#8899bb"
+            android:textAllCaps="true"
+            android:letterSpacing="0.08"
+            android:layout_marginBottom="8dp"/>
+
+        <RadioGroup
+            android:id="@+id/pronoteWeekGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="20dp">
+
+            <RadioButton
+                android:id="@+id/pronoteRadioWeek1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Semaine actuelle"
+                android:checked="true"
+                android:textColor="#c0d0e0"
+                android:buttonTint="#00d4ff"
+                android:padding="8dp"/>
+
+            <RadioButton
+                android:id="@+id/pronoteRadioWeek2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Semaine suivante"
+                android:textColor="#c0d0e0"
+                android:buttonTint="#00d4ff"
+                android:padding="8dp"/>
+        </RadioGroup>
+
+        <!-- Bouton scan QR -->
+        <Button
+            android:id="@+id/pronoteScanQrButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="📱 Scanner un QR Code"
+            android:backgroundTint="#00d4ff"
+            android:textColor="#000000"
+            android:textStyle="bold"
+            android:layout_marginBottom="10dp"/>
+
+        <!-- Zone PIN (cachée jusqu'au scan) -->
+        <LinearLayout
+            android:id="@+id/pronotePinLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:background="#111a2a"
+            android:padding="14dp"
+            android:layout_marginBottom="10dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="QR code scanné ✓ — Entrez le PIN"
+                android:textSize="13sp"
+                android:textColor="#00ff88"
+                android:layout_marginBottom="10dp"/>
+
+            <EditText
+                android:id="@+id/pronotePinInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="PIN à 4 chiffres"
+                android:inputType="numberPassword"
+                android:maxLength="4"
+                android:gravity="center"
+                android:textSize="28sp"
+                android:letterSpacing="0.3"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#00d4ff"
+                android:layout_marginBottom="10dp"/>
+
+            <Button
+                android:id="@+id/pronoteConfirmPinButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="✓ Confirmer et importer"
+                android:backgroundTint="#00ff88"
+                android:textColor="#000000"
+                android:textStyle="bold"/>
+        </LinearLayout>
+
+        <!-- Bouton reconnexion token -->
+        <Button
+            android:id="@+id/pronoteReconnectButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🔑 Réimporter (connexion sauvegardée)"
+            android:backgroundTint="#1e3a5a"
+            android:textColor="#00d4ff"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone"/>
+
+        <!-- Bouton effacer credentials -->
+        <Button
+            android:id="@+id/pronoteClearCredsButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🔓 Déconnecter Pronote"
+            android:backgroundTint="#2a1a1a"
+            android:textColor="#ff6655"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone"/>
+
+    </LinearLayout>
+</ScrollView>

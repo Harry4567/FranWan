@@ -11,12 +11,11 @@ android {
         applicationId = "com.example.franwan"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.1"
+        versionCode = 6
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
-        // Expose API base URL from environment or gradle.properties; avoid relying on local.properties
         val apiBaseUrl = System.getenv("API_BASE_URL")
             ?: (project.findProperty("API_BASE_URL") as String?)
             ?: "https://franwan.alwaysdata.net/api/"
@@ -33,11 +32,11 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
     kotlinOptions {
-        jvmTarget = "11"
+        jvmTarget = "1.8"
     }
 
     buildFeatures {
@@ -68,4 +67,13 @@ dependencies {
     // PDF processing
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
+
+    // CameraX (pour le scanner QR Pronote)
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+
+    // ML Kit — lecture QR code
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 }

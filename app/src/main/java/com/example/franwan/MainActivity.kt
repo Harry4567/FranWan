@@ -7,7 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,16 +26,19 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.franwan.auth.AuthRepository
 import com.example.franwan.auth.LoginActivity
 import com.example.franwan.auth.SessionManager
-import com.example.franwan.utils.PdfParser
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.text.SimpleDateFormat
 import java.util.*
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.concurrent.TimeUnit
  
 
@@ -80,8 +86,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appVersionText: TextView // NOUVEAU
     private lateinit var appUserText: TextView    // NOUVEAU
     private lateinit var settingsButton: ImageButton // NOUVEAU
-    private lateinit var importPdfButton: Button // NOUVEAU
     private lateinit var bulkDeleteButton: Button // NOUVEAU
+    private lateinit var exportScheduleButton: Button // NOUVEAU
     
     // Sélecteur de semaine
     private lateinit var week1Button: Button
@@ -110,26 +116,21 @@ class MainActivity : AppCompatActivity() {
     private var isVacationModeActive: Boolean = false
     private var vacationEndDateMillis: Long = 0L
 
+    // Cycle automatique de semaines
+    // weekCycleReferenceIso : numéro de semaine ISO de référence (semaine où on a fixé weekCycleReferenceWeek)
+    // weekCycleReferenceWeek : quelle semaine (1 ou 2) était active cette semaine de référence
+    // weekCycleEnabled : true = basculement automatique activé
+    private var weekCycleEnabled: Boolean = true
+    private var weekCycleReferenceIso: Int = -1
+    private var weekCycleReferenceWeek: Int = 1
+
     // Gestion du temps
     private val handler = Handler(Looper.getMainLooper())
-    
-    // Importation PDF
-    private lateinit var pdfParser: PdfParser
-    private var selectedPdfUri: Uri? = null
     
     // Variables pour la suppression en masse
     private var currentDeleteAction: (() -> Unit)? = null
     private var currentDeleteDescription = ""
     
-    // Lanceur d'activité pour sélectionner un fichier PDF
-    private val selectPdfLauncher = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            selectedPdfUri = it
-            showImportPdfDialog()
-        }
-    }
     private val updateTimeRunnable = object : Runnable {
         override fun run() {
             findAndDisplayNextClassAndUI()
@@ -171,33 +172,40 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(R.layout.activity_main)
 
-        nextCourseText = findViewById(R.id.nextCourseText)
-        nextCourseTime = findViewById(R.id.nextCourseTime)
-        timeLeftText = findViewById(R.id.timeLeftText)
-        simulateNotificationButton = findViewById(R.id.simulateNotificationButton)
-        manageScheduleButton = findViewById(R.id.manageScheduleButton)
-        dailyChangesButton = findViewById(R.id.dailyChangesButton)
-        setDailyReminderTimeButton = findViewById(R.id.setDailyReminderTimeButton)
-        setReminderDelayButton = findViewById(R.id.setReminderDelayButton)
-        setCourseDaysButton = findViewById(R.id.setCourseDaysButton)
-        vacationPauseButton = findViewById(R.id.vacationPauseButton)
-        todayScheduleTitle = findViewById(R.id.todayScheduleTitle)
-        todayScheduleRecyclerView = findViewById(R.id.todayScheduleRecyclerView)
-        noClassTodayText = findViewById(R.id.noClassTodayText)
-        requestBatteryOptimizationButton = findViewById(R.id.requestBatteryOptimizationButton)
-        appVersionText = findViewById(R.id.appVersionText) // NOUVEAU
-        appUserText = findViewById(R.id.appUserText)       // NOUVEAU
-        settingsButton = findViewById(R.id.settingsButton) // NOUVEAU
-        importPdfButton = findViewById(R.id.importPdfButton) // NOUVEAU
-        bulkDeleteButton = findViewById(R.id.bulkDeleteButton) // NOUVEAU
-        
-        // Initialiser le sélecteur de semaine
-        // weekSelectorLayout a été supprimé du nouveau design
-        week1Button = findViewById(R.id.week1Button)
-        week2Button = findViewById(R.id.week2Button)
-        currentWeekIndicator = findViewById(R.id.currentWeekIndicator)
+        try {
+            nextCourseText = findViewById(R.id.nextCourseText)
+            nextCourseTime = findViewById(R.id.nextCourseTime)
+            timeLeftText = findViewById(R.id.timeLeftText)
+            simulateNotificationButton = findViewById(R.id.simulateNotificationButton)
+            manageScheduleButton = findViewById(R.id.manageScheduleButton)
+            dailyChangesButton = findViewById(R.id.dailyChangesButton)
+            setDailyReminderTimeButton = findViewById(R.id.setDailyReminderTimeButton)
+            setReminderDelayButton = findViewById(R.id.setReminderDelayButton)
+            setCourseDaysButton = findViewById(R.id.setCourseDaysButton)
+            vacationPauseButton = findViewById(R.id.vacationPauseButton)
+            todayScheduleTitle = findViewById(R.id.todayScheduleTitle)
+            todayScheduleRecyclerView = findViewById(R.id.todayScheduleRecyclerView)
+            noClassTodayText = findViewById(R.id.noClassTodayText)
+            requestBatteryOptimizationButton = findViewById(R.id.requestBatteryOptimizationButton)
+            appVersionText = findViewById(R.id.appVersionText) // NOUVEAU
+            appUserText = findViewById(R.id.appUserText)       // NOUVEAU
+            settingsButton = findViewById(R.id.settingsButton) // NOUVEAU
+            bulkDeleteButton = findViewById(R.id.bulkDeleteButton) // NOUVEAU
+            exportScheduleButton = findViewById(R.id.exportScheduleButton) // NOUVEAU
+            
+            // Initialiser le sélecteur de semaine
+            // weekSelectorLayout a été supprimé du nouveau design
+            week1Button = findViewById(R.id.week1Button)
+            week2Button = findViewById(R.id.week2Button)
+            currentWeekIndicator = findViewById(R.id.currentWeekIndicator)
 
-        sharedPreferences = getSharedPreferences("ClassSchedulerApp", Context.MODE_PRIVATE)
+            sharedPreferences = getSharedPreferences("ClassSchedulerApp", Context.MODE_PRIVATE)
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Erreur lors de l'initialisation des vues", e)
+            Toast.makeText(this, "Erreur d'initialisation de l'application", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
 
  
 
@@ -208,15 +216,22 @@ class MainActivity : AppCompatActivity() {
         todayScheduleRecyclerView.adapter = todayScheduleAdapter
 
         // Vérifier si la permission de notification est déjà accordée avant de la demander
-        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    NotificationHelper.scheduleNextClassNotification(this)
+                }
+            } else {
+                NotificationHelper.scheduleNextClassNotification(this)
+            }
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Erreur lors de la vérification des permissions de notification", e)
+            // Continuer sans notifications plutôt que de crasher
         }
         NotificationHelper.createNotificationChannels(this)
         
-        // Initialiser le parser PDF
-        PdfParser.initPdfBox(this)
-        pdfParser = PdfParser(this)
-
         simulateNotificationButton.setOnClickListener {
             NotificationHelper.showNotification(
                 this,
@@ -269,25 +284,44 @@ class MainActivity : AppCompatActivity() {
             Log.d("MainActivity", "Bouton Paramètres cliqué.")
         }
         
-        importPdfButton.setOnClickListener {
-            selectPdfLauncher.launch("application/pdf")
-            Log.d("MainActivity", "Bouton Importer PDF cliqué.")
-        }
-        
         bulkDeleteButton.setOnClickListener {
             showBulkDeleteDialog()
             Log.d("MainActivity", "Bouton Supprimer en masse cliqué.")
         }
         
-        // Listeners pour le sélecteur de semaine
-        week1Button.setOnClickListener {
-            switchWeek(1)
-            Log.d("MainActivity", "Bouton Semaine 1 cliqué")
+        exportScheduleButton.setOnClickListener {
+            showExportDialog()
+            Log.d("MainActivity", "Bouton Exporter EDT cliqué.")
         }
         
+        // Listeners pour le sélecteur de semaine
+        week1Button.setOnClickListener {
+            switchWeek(1, manual = true)
+            Log.d("MainActivity", "Bouton Semaine 1 cliqué (manuel)")
+        }
+
         week2Button.setOnClickListener {
-            switchWeek(2)
-            Log.d("MainActivity", "Bouton Semaine 2 cliqué")
+            switchWeek(2, manual = true)
+            Log.d("MainActivity", "Bouton Semaine 2 cliqué (manuel)")
+        }
+
+        // Appui long sur l'indicateur = toggle cycle auto/manuel
+        currentWeekIndicator.setOnLongClickListener {
+            weekCycleEnabled = !weekCycleEnabled
+            if (weekCycleEnabled) {
+                // Réactiver : recalibrer la référence sur maintenant
+                val cal = Calendar.getInstance()
+                cal.minimalDaysInFirstWeek = 4
+                cal.firstDayOfWeek = Calendar.MONDAY
+                weekCycleReferenceIso  = cal.get(Calendar.WEEK_OF_YEAR)
+                weekCycleReferenceWeek = currentWeek
+                Toast.makeText(this, "Basculement automatique activé 🔄", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Basculement manuel uniquement", Toast.LENGTH_SHORT).show()
+            }
+            saveData()
+            updateWeekSelectorUI()
+            true
         }
 
  
@@ -400,6 +434,237 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Annuler", null)
             .show()
+    }
+
+    private fun showExportDialog() {
+        val options = arrayOf("Exporter en image (PNG)", "Exporter en calendrier (.ics)")
+        
+        AlertDialog.Builder(this)
+            .setTitle("Choisir le format d'exportation")
+            .setItems(options) { dialog, which ->
+                when (which) {
+                    0 -> exportScheduleAsImage()
+                    1 -> exportScheduleAsICS()
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun exportScheduleAsImage() {
+        try {
+            val bitmap = createScheduleBitmap()
+            val fileName = "emploi_du_temps_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.png"
+            val file = File(getExternalFilesDir(null), fileName)
+            
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            
+            // Partager le fichier
+            val uri = FileProvider.getUriForFile(this, "${applicationContext.packageName}.fileprovider", file)
+            val shareIntent = Intent().apply {
+                action = Intent.ACTION_SEND
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, "Mon emploi du temps généré par FranWan")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            
+            startActivity(Intent.createChooser(shareIntent, "Partager l'emploi du temps"))
+            Toast.makeText(this, "Emploi du temps exporté avec succès !", Toast.LENGTH_SHORT).show()
+            Log.d("MainActivity", "Emploi du temps exporté en image: ${file.absolutePath}")
+            
+        } catch (e: Exception) {
+            Toast.makeText(this, "Erreur lors de l'exportation: ${e.message}", Toast.LENGTH_LONG).show()
+            Log.e("MainActivity", "Erreur exportation image", e)
+        }
+    }
+
+    private fun createScheduleBitmap(): Bitmap {
+        val width = 800
+        val lineHeight = 60f
+        val padding = 50f
+        val titleHeight = 120f
+        val daySpacing = 30f
+
+        // Calculer la hauteur nécessaire dynamiquement
+        var neededHeight = titleHeight
+        daysOfWeek.forEach { day ->
+            if (selectedCourseDays.contains(day)) {
+                neededHeight += lineHeight // nom du jour
+                val dayClasses = schedule.filter { it.day == day }
+                neededHeight += if (dayClasses.isEmpty()) lineHeight else dayClasses.size * lineHeight
+                neededHeight += daySpacing
+            }
+        }
+        neededHeight += padding // marge basse
+
+        val height = neededHeight.toInt().coerceAtLeast(400)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        // Fond blanc
+        canvas.drawColor(Color.WHITE)
+
+        val paint = Paint().apply {
+            color = Color.BLACK
+            textSize = 40f
+            isAntiAlias = true
+        }
+
+        val titlePaint = Paint().apply {
+            color = Color.BLACK
+            textSize = 50f
+            isFakeBoldText = true
+            isAntiAlias = true
+        }
+
+        // Titre
+        val title = "Emploi du Temps - Semaine $currentWeek"
+        canvas.drawText(title, 50f, 80f, titlePaint)
+
+        // Dessiner l'emploi du temps
+        var yPosition = titleHeight
+        daysOfWeek.forEach { day ->
+            if (selectedCourseDays.contains(day)) {
+                paint.color = Color.BLUE
+                paint.isFakeBoldText = true
+                canvas.drawText(day, 50f, yPosition, paint)
+                yPosition += lineHeight
+
+                paint.color = Color.BLACK
+                paint.isFakeBoldText = false
+                val dayClasses = schedule.filter { it.day == day }.sortedBy { it.time }
+
+                if (dayClasses.isEmpty()) {
+                    canvas.drawText("  Pas de cours", 50f, yPosition, paint)
+                    yPosition += lineHeight
+                } else {
+                    dayClasses.forEach { classItem ->
+                        val classText = "  ${classItem.time} - ${classItem.course} (${classItem.room})"
+                        canvas.drawText(classText, 50f, yPosition, paint)
+                        yPosition += lineHeight
+                    }
+                }
+                yPosition += daySpacing
+            }
+        }
+
+        return bitmap
+    }
+
+    private fun exportScheduleAsICS() {
+        try {
+            val icsContent = generateICSContent()
+            val fileName = "emploi_du_temps_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.ics"
+            val file = File(getExternalFilesDir(null), fileName)
+            
+            FileOutputStream(file).use { out ->
+                out.write(icsContent.toByteArray(Charsets.UTF_8))
+            }
+            
+            // Partager le fichier
+            val uri = FileProvider.getUriForFile(this, "${applicationContext.packageName}.fileprovider", file)
+            val shareIntent = Intent().apply {
+                action = Intent.ACTION_SEND
+                type = "text/calendar"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, "Mon emploi du temps généré par FranWan")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            
+            startActivity(Intent.createChooser(shareIntent, "Partager l'emploi du temps"))
+            Toast.makeText(this, "Emploi du temps exporté avec succès !", Toast.LENGTH_SHORT).show()
+            Log.d("MainActivity", "Emploi du temps exporté en ICS: ${file.absolutePath}")
+            
+        } catch (e: Exception) {
+            Toast.makeText(this, "Erreur lors de l'exportation: ${e.message}", Toast.LENGTH_LONG).show()
+            Log.e("MainActivity", "Erreur exportation ICS", e)
+        }
+    }
+
+    private fun generateICSContent(): String {
+        val cal = Calendar.getInstance()
+        val dateFormat = SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.getDefault())
+        
+        var ics = StringBuilder()
+        ics.append("BEGIN:VCALENDAR\r\n")
+        ics.append("VERSION:2.0\r\n")
+        ics.append("PRODID:-//FranWan//Emploi du temps//FR\r\n")
+        ics.append("CALSCALE:GREGORIAN\r\n")
+        ics.append("METHOD:PUBLISH\r\n")
+        
+        // Générer les événements pour les 4 prochaines semaines
+        for (weekOffset in 0..3) {
+            schedule.forEach { classItem ->
+                if (selectedCourseDays.contains(classItem.day)) {
+                    try {
+                        val dayIndex = daysOfWeek.indexOf(classItem.day)
+                        if (dayIndex == -1) {
+                            Log.w("MainActivity", "Jour non trouvé dans la liste: ${classItem.day}")
+                            return@forEach
+                        }
+                        
+                        val timeParts = classItem.time.split(":")
+                        if (timeParts.size != 2) {
+                            Log.w("MainActivity", "Format de temps invalide: ${classItem.time}")
+                            return@forEach
+                        }
+                        
+                        val hour = timeParts[0].toIntOrNull()
+                        val minute = timeParts[1].toIntOrNull()
+                        
+                        if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
+                            Log.w("MainActivity", "Heure ou minute invalide: ${classItem.time}")
+                            return@forEach
+                        }
+                        
+                        // Calculer la date du prochain cours de ce type
+                        val eventCal = Calendar.getInstance().apply {
+                            set(Calendar.DAY_OF_WEEK, dayIndex + 1)
+                            set(Calendar.HOUR_OF_DAY, hour)
+                            set(Calendar.MINUTE, minute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                            
+                            // Ajuster pour la semaine actuelle
+                            add(Calendar.WEEK_OF_YEAR, weekOffset)
+                            
+                            // Si la date est passée, ajouter une semaine
+                            if (timeInMillis < System.currentTimeMillis()) {
+                                add(Calendar.WEEK_OF_YEAR, 1)
+                            }
+                        }
+                        
+                        val startTime = dateFormat.format(eventCal.time)
+                        
+                        // Calculer la fin (1h30 après le début)
+                        eventCal.add(Calendar.HOUR_OF_DAY, 1)
+                        eventCal.add(Calendar.MINUTE, 30)
+                        val endTime = dateFormat.format(eventCal.time)
+                        
+                        // Générer un UID unique
+                        val uid = "${classItem.course}_${classItem.day}_${classItem.time}_${eventCal.timeInMillis}@franwan.app"
+                        
+                        ics.append("BEGIN:VEVENT\r\n")
+                        ics.append("UID:$uid\r\n")
+                        ics.append("DTSTART:$startTime\r\n")
+                        ics.append("DTEND:$endTime\r\n")
+                        ics.append("SUMMARY:${classItem.course}\r\n")
+                        ics.append("LOCATION:${classItem.room}\r\n")
+                        ics.append("DESCRIPTION:Cours de ${classItem.course} en ${classItem.room}\r\n")
+                        ics.append("STATUS:CONFIRMED\r\n")
+                        ics.append("END:VEVENT\r\n")
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "Erreur lors de la génération de l'événement ICS pour ${classItem.course}", e)
+                    }
+                }
+            }
+        }
+        
+        ics.append("END:VCALENDAR\r\n")
+        return ics.toString()
     }
 
     private fun showSetCourseDaysDialog() {
@@ -519,10 +784,17 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacks(updateTimeRunnable)
+        Log.d("MainActivity", "MainActivity onDestroy appelé. Handlers nettoyés.")
+    }
+
     override fun onResume() {
         super.onResume()
         handler.post(updateTimeRunnable)
         loadData()
+        checkAndApplyAutoWeekCycle()
         updateTodayScheduleDisplay()
         NotificationHelper.scheduleNextClassNotification(this)
         Log.d("MainActivity", "MainActivity onResume appelé. Notifications re-planifiées.")
@@ -542,92 +814,136 @@ class MainActivity : AppCompatActivity() {
 
     // --- Gestion des données ---
     private fun loadData() {
-        // Charger les semaines multiples
-        val week1Json = sharedPreferences.getString("week1Schedule", null)
-        if (week1Json != null) {
-            val type = object : TypeToken<MutableList<ClassItem>>() {}.type
-            week1Schedule = gson.fromJson(week1Json, type)
-        } else {
-            week1Schedule = mutableListOf()
-        }
-        
-        val week2Json = sharedPreferences.getString("week2Schedule", null)
-        if (week2Json != null) {
-            val type = object : TypeToken<MutableList<ClassItem>>() {}.type
-            week2Schedule = gson.fromJson(week2Json, type)
-        } else {
-            week2Schedule = mutableListOf()
-        }
-        
-        // Charger la semaine active
-        currentWeek = sharedPreferences.getInt("currentWeek", 1)
-        
-        // Charger l'ancien format pour la compatibilité (ne migrer qu'une fois)
-        val migrationDone = sharedPreferences.getBoolean("migrationDoneV2", false)
-        if (!migrationDone) {
-            val scheduleJson = sharedPreferences.getString("classSchedule", null)
-            if (scheduleJson != null) {
+        try {
+            // Charger les semaines multiples
+            val week1Json = sharedPreferences.getString("week1Schedule", null)
+            if (week1Json != null) {
                 try {
                     val type = object : TypeToken<MutableList<ClassItem>>() {}.type
-                    val oldSchedule: MutableList<ClassItem>? = gson.fromJson(scheduleJson, type)
-                    // Migrer les anciens cours vers la semaine 1
-                    if (oldSchedule != null && oldSchedule.isNotEmpty()) {
-                        val migratedCourses = oldSchedule.map { course ->
-                            course.copy(week = 1)
-                        }
-                        week1Schedule.addAll(migratedCourses)
-                        // Supprimer l'ancien format et marquer migration OK
-                        sharedPreferences.edit()
-                            .remove("classSchedule")
-                            .putString("week1Schedule", gson.toJson(week1Schedule))
-                            .putBoolean("migrationDoneV2", true)
-                            .apply()
-                        Log.d("MainActivity", "Migration de ${migratedCourses.size} cours vers la semaine 1 (une seule fois)")
-                    } else {
-                        sharedPreferences.edit().putBoolean("migrationDoneV2", true).apply()
-                    }
+                    week1Schedule = gson.fromJson(week1Json, type) ?: mutableListOf()
                 } catch (e: Exception) {
-                    Log.e("MainActivity", "Erreur lors de la migration des anciens cours", e)
-                    sharedPreferences.edit().putBoolean("migrationDoneV2", true).apply()
+                    Log.e("MainActivity", "Erreur lors du chargement de la semaine 1", e)
+                    week1Schedule = mutableListOf()
                 }
             } else {
-                sharedPreferences.edit().putBoolean("migrationDoneV2", true).apply()
+                week1Schedule = mutableListOf()
             }
-        }
-        
-        // Mettre à jour le schedule actuel selon la semaine active
-        updateCurrentSchedule()
+            
+            val week2Json = sharedPreferences.getString("week2Schedule", null)
+            if (week2Json != null) {
+                try {
+                    val type = object : TypeToken<MutableList<ClassItem>>() {}.type
+                    week2Schedule = gson.fromJson(week2Json, type) ?: mutableListOf()
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Erreur lors du chargement de la semaine 2", e)
+                    week2Schedule = mutableListOf()
+                }
+            } else {
+                week2Schedule = mutableListOf()
+            }
+            
+            // Charger la semaine active
+            currentWeek = sharedPreferences.getInt("currentWeek", 1)
+            if (currentWeek !in 1..2) {
+                currentWeek = 1
+                Log.w("MainActivity", "Valeur de semaine invalide détectée, réinitialisation à 1")
+            }
+            // Cycle automatique
+            weekCycleEnabled       = sharedPreferences.getBoolean("weekCycleEnabled", true)
+            weekCycleReferenceIso  = sharedPreferences.getInt("weekCycleReferenceIso", -1)
+            weekCycleReferenceWeek = sharedPreferences.getInt("weekCycleReferenceWeek", 1)
+            
+            // Charger l'ancien format pour la compatibilité (ne migrer qu'une fois)
+            val migrationDone = sharedPreferences.getBoolean("migrationDoneV2", false)
+            if (!migrationDone) {
+                val scheduleJson = sharedPreferences.getString("classSchedule", null)
+                if (scheduleJson != null) {
+                    try {
+                        val type = object : TypeToken<MutableList<ClassItem>>() {}.type
+                        val oldSchedule: MutableList<ClassItem>? = gson.fromJson(scheduleJson, type)
+                        // Migrer les anciens cours vers la semaine 1
+                        if (oldSchedule != null && oldSchedule.isNotEmpty()) {
+                            val migratedCourses = oldSchedule.map { course ->
+                                course.copy(week = 1)
+                            }
+                            week1Schedule.addAll(migratedCourses)
+                            // Supprimer l'ancien format et marquer migration OK
+                            sharedPreferences.edit()
+                                .remove("classSchedule")
+                                .putString("week1Schedule", gson.toJson(week1Schedule))
+                                .putBoolean("migrationDoneV2", true)
+                                .apply()
+                            Log.d("MainActivity", "Migration de ${migratedCourses.size} cours vers la semaine 1 (une seule fois)")
+                        } else {
+                            sharedPreferences.edit().putBoolean("migrationDoneV2", true).apply()
+                        }
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "Erreur lors de la migration des anciens cours", e)
+                        sharedPreferences.edit().putBoolean("migrationDoneV2", true).apply()
+                    }
+                } else {
+                    sharedPreferences.edit().putBoolean("migrationDoneV2", true).apply()
+                }
+            }
+            
+            // Mettre à jour le schedule actuel selon la semaine active
+            updateCurrentSchedule()
 
-        val dailyChangesJson = sharedPreferences.getString("dailyClassChanges", null)
-        if (dailyChangesJson != null) {
-            dailyChanges = gson.fromJson(dailyChangesJson, object : TypeToken<MutableMap<String, MutableList<DailyChange>>>() {}.type) as MutableMap<String, MutableList<DailyChange>>
-        } else {
+            val dailyChangesJson = sharedPreferences.getString("dailyClassChanges", null)
+            if (dailyChangesJson != null) {
+                try {
+                    dailyChanges = gson.fromJson(dailyChangesJson, object : TypeToken<MutableMap<String, MutableList<DailyChange>>>() {}.type) as MutableMap<String, MutableList<DailyChange>>
+                        ?: mutableMapOf()
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Erreur lors du chargement des changements quotidiens", e)
+                    dailyChanges = mutableMapOf()
+                }
+            } else {
+                dailyChanges = mutableMapOf()
+            }
+
+            val savedCourseDays = sharedPreferences.getStringSet("courseDays", null)
+            selectedCourseDays = if (savedCourseDays != null && savedCourseDays.isNotEmpty()) {
+                try {
+                    savedCourseDays.toMutableSet()
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Erreur lors du chargement des jours de cours", e)
+                    daysOfWeek.toMutableSet()
+                }
+            } else {
+                daysOfWeek.toMutableSet()
+            }
+
+            // Charger l'état de la pause vacances
+            isVacationModeActive = sharedPreferences.getBoolean("isVacationModeActive", false)
+            vacationEndDateMillis = sharedPreferences.getLong("vacationEndDateMillis", 0L)
+
+            // Vérifier si la pause vacances est expirée au chargement
+            if (isVacationModeActive && Calendar.getInstance().timeInMillis >= vacationEndDateMillis) {
+                isVacationModeActive = false
+                vacationEndDateMillis = 0L
+                sharedPreferences.edit()
+                    .putBoolean("isVacationModeActive", false)
+                    .putLong("vacationEndDateMillis", 0L)
+                    .apply()
+                Log.d("MainActivity", "Pause vacances expirée au chargement. Désactivée.")
+            }
+
+            Log.d("MainActivity", "Données chargées. Semaine $currentWeek active. Semaine 1: ${week1Schedule.size} cours, Semaine 2: ${week2Schedule.size} cours, DailyChanges: ${dailyChanges.size} jours, Jours de cours: $selectedCourseDays, Pause vacances: $isVacationModeActive jusqu'à ${if (vacationEndDateMillis > 0) SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(vacationEndDateMillis)) else "N/A"}.")
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Erreur critique lors du chargement des données", e)
+            // Réinitialiser les données à des valeurs par défaut
+            week1Schedule = mutableListOf()
+            week2Schedule = mutableListOf()
+            currentWeek = 1
+            schedule = mutableListOf()
             dailyChanges = mutableMapOf()
-        }
-
-        val savedCourseDays = sharedPreferences.getStringSet("courseDays", null)
-        selectedCourseDays = if (savedCourseDays != null && savedCourseDays.isNotEmpty()) {
-            savedCourseDays.toMutableSet()
-        } else {
-            daysOfWeek.toMutableSet()
-        }
-
-        // Charger l'état de la pause vacances
-        isVacationModeActive = sharedPreferences.getBoolean("isVacationModeActive", false)
-        vacationEndDateMillis = sharedPreferences.getLong("vacationEndDateMillis", 0L)
-
-        // Vérifier si la pause vacances est expirée au chargement
-        if (isVacationModeActive && Calendar.getInstance().timeInMillis >= vacationEndDateMillis) {
+            selectedCourseDays = daysOfWeek.toMutableSet()
             isVacationModeActive = false
             vacationEndDateMillis = 0L
-            sharedPreferences.edit()
-                .putBoolean("isVacationModeActive", false)
-                .putLong("vacationEndDateMillis", 0L)
-                .apply()
-            Log.d("MainActivity", "Pause vacances expirée au chargement. Désactivée.")
+            
+            Toast.makeText(this, "Erreur lors du chargement des données. Réinitialisation.", Toast.LENGTH_LONG).show()
         }
-
-        Log.d("MainActivity", "Données chargées. Semaine $currentWeek active. Semaine 1: ${week1Schedule.size} cours, Semaine 2: ${week2Schedule.size} cours, DailyChanges: ${dailyChanges.size} jours, Jours de cours: $selectedCourseDays, Pause vacances: $isVacationModeActive jusqu'à ${if (vacationEndDateMillis > 0) SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(vacationEndDateMillis)) else "N/A"}.")
     }
     
     // NOUVELLE FONCTION : Met à jour le schedule actuel selon la semaine active
@@ -641,147 +957,232 @@ class MainActivity : AppCompatActivity() {
     }
     
     // NOUVELLE FONCTION : Change de semaine
-    private fun switchWeek(newWeek: Int) {
+    private fun switchWeek(newWeek: Int, manual: Boolean = false) {
         if (newWeek != currentWeek && newWeek in 1..2) {
-            // Sauvegarder les modifications de la semaine actuelle
             when (currentWeek) {
                 1 -> week1Schedule = schedule.toMutableList()
                 2 -> week2Schedule = schedule.toMutableList()
             }
-            
-            // Changer de semaine
             currentWeek = newWeek
             updateCurrentSchedule()
-            
-            // Mettre à jour l'interface
             updateWeekSelectorUI()
             updateTodayScheduleDisplay()
-            
-            // Sauvegarder
+
+            // Si changement manuel, recalibrer la référence du cycle sur maintenant
+            if (manual) {
+                val cal = Calendar.getInstance()
+                cal.minimalDaysInFirstWeek = 4
+                cal.firstDayOfWeek = Calendar.MONDAY
+                weekCycleReferenceIso  = cal.get(Calendar.WEEK_OF_YEAR)
+                weekCycleReferenceWeek = currentWeek
+                Log.d("MainActivity", "Cycle recalibré manuellement : semaine ISO $weekCycleReferenceIso → Semaine $currentWeek")
+            }
+
             saveData()
-            
             Log.d("MainActivity", "Changement vers la semaine $currentWeek (${schedule.size} cours)")
+        }
+    }
+
+    /**
+     * Calcule quelle semaine devrait être active selon le cycle automatique.
+     * Principe : chaque semaine ISO, on alterne. Si la semaine de référence était S1,
+     * toutes les semaines paires (par rapport à la référence) sont S1, les impaires S2.
+     */
+    private fun computeAutoWeek(): Int {
+        val cal = Calendar.getInstance()
+        cal.minimalDaysInFirstWeek = 4
+        cal.firstDayOfWeek = Calendar.MONDAY
+        val currentIso = cal.get(Calendar.WEEK_OF_YEAR)
+
+        if (weekCycleReferenceIso == -1) {
+            // Pas encore de référence : initialiser avec la semaine actuelle et S1
+            weekCycleReferenceIso  = currentIso
+            weekCycleReferenceWeek = 1
+            saveData()
+            return 1
+        }
+
+        val delta = currentIso - weekCycleReferenceIso
+        // Si delta pair → même semaine que référence ; si impair → l'autre
+        return if (delta % 2 == 0) weekCycleReferenceWeek
+        else if (weekCycleReferenceWeek == 1) 2 else 1
+    }
+
+    /**
+     * Vérifie si le cycle auto doit déclencher un basculement, et le fait si besoin.
+     * Appelée dans onResume.
+     */
+    private fun checkAndApplyAutoWeekCycle() {
+        if (!weekCycleEnabled) return
+        val shouldBe = computeAutoWeek()
+        if (shouldBe != currentWeek) {
+            Log.d("MainActivity", "Cycle auto : basculement S$currentWeek → S$shouldBe")
+            switchWeek(shouldBe, manual = false)
         }
     }
     
     // NOUVELLE FONCTION : Met à jour l'interface du sélecteur de semaine
     private fun updateWeekSelectorUI() {
-        week1Button.backgroundTintList = ContextCompat.getColorStateList(this, 
+        week1Button.backgroundTintList = ContextCompat.getColorStateList(this,
             if (currentWeek == 1) android.R.color.holo_blue_dark else android.R.color.darker_gray)
-        week2Button.backgroundTintList = ContextCompat.getColorStateList(this, 
+        week2Button.backgroundTintList = ContextCompat.getColorStateList(this,
             if (currentWeek == 2) android.R.color.holo_blue_dark else android.R.color.darker_gray)
-        
-        currentWeekIndicator.text = "Semaine $currentWeek active"
-        currentWeekIndicator.setTextColor(ContextCompat.getColor(this, 
+
+        val cycleLabel = if (weekCycleEnabled) " • Auto 🔄" else " • Manuel"
+        currentWeekIndicator.text = "Semaine $currentWeek active$cycleLabel"
+        currentWeekIndicator.setTextColor(ContextCompat.getColor(this,
             if (currentWeek == 1) android.R.color.holo_blue_dark else android.R.color.holo_green_dark))
     }
 
     private fun saveData() {
-        val editor = sharedPreferences.edit()
-        editor.putString("dailyClassChanges", gson.toJson(dailyChanges))
-        editor.putStringSet("courseDays", selectedCourseDays)
-        // Sauvegarder l'état de la pause vacances
-        editor.putBoolean("isVacationModeActive", isVacationModeActive)
-        editor.putLong("vacationEndDateMillis", vacationEndDateMillis)
-        
-        // Sauvegarder les semaines multiples
-        editor.putString("week1Schedule", gson.toJson(week1Schedule))
-        editor.putString("week2Schedule", gson.toJson(week2Schedule))
-        editor.putInt("currentWeek", currentWeek)
-        
-        editor.apply()
-        Log.d("MainActivity", "Données sauvegardées (semaine $currentWeek active).")
+        try {
+            val editor = sharedPreferences.edit()
+            editor.putString("dailyClassChanges", gson.toJson(dailyChanges))
+            editor.putStringSet("courseDays", selectedCourseDays)
+            // Sauvegarder l'état de la pause vacances
+            editor.putBoolean("isVacationModeActive", isVacationModeActive)
+            editor.putLong("vacationEndDateMillis", vacationEndDateMillis)
+            
+            // Sauvegarder les semaines multiples
+            editor.putString("week1Schedule", gson.toJson(week1Schedule))
+            editor.putString("week2Schedule", gson.toJson(week2Schedule))
+            editor.putInt("currentWeek", currentWeek)
+            // Cycle automatique
+            editor.putBoolean("weekCycleEnabled", weekCycleEnabled)
+            editor.putInt("weekCycleReferenceIso", weekCycleReferenceIso)
+            editor.putInt("weekCycleReferenceWeek", weekCycleReferenceWeek)
+            
+            editor.apply()
+            Log.d("MainActivity", "Données sauvegardées avec succès")
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Erreur lors de la sauvegarde des données", e)
+            Toast.makeText(this, "Erreur lors de la sauvegarde des données", Toast.LENGTH_SHORT).show()
+        }
     }
-
-    // --- Logique du prochain cours et mise à jour UI ---
     private fun findAndDisplayNextClassAndUI() {
-        val now = Calendar.getInstance()
-        val currentDayIndex = now.get(Calendar.DAY_OF_WEEK) - 1
-        val currentTimeInMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        try {
+            val now = Calendar.getInstance()
+            val currentDayIndex = now.get(Calendar.DAY_OF_WEEK) - 1
+            val currentTimeInMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
 
-        var upcomingClasses = mutableListOf<ClassItem>()
+            var upcomingClasses = mutableListOf<ClassItem>()
 
-        for (i in 0..7) {
-            val targetCalendar = Calendar.getInstance().apply {
-                add(Calendar.DAY_OF_YEAR, i)
-            }
-            val targetDayIndex = targetCalendar.get(Calendar.DAY_OF_WEEK) - 1
-            val targetDayName = daysOfWeek[targetDayIndex]
+            for (i in 0..7) {
+                try {
+                    val targetCalendar = Calendar.getInstance().apply {
+                        add(Calendar.DAY_OF_YEAR, i)
+                    }
+                    val targetDayIndex = targetCalendar.get(Calendar.DAY_OF_WEEK) - 1
+                    val targetDayName = daysOfWeek.getOrNull(targetDayIndex)
 
-            if (!selectedCourseDays.contains(targetDayName)) {
-                continue
-            }
+                    if (targetDayName == null || !selectedCourseDays.contains(targetDayName)) {
+                        continue
+                    }
 
-            var dailyScheduleForTargetDay = schedule.filter { it.day == targetDayName }.toMutableList()
+                    var dailyScheduleForTargetDay = schedule.filter { it.day == targetDayName }.toMutableList()
 
-            if (i == 0) {
-                dailyChanges[targetDayName]?.forEach { change ->
-                    when (change.type) {
-                        "cancel" -> {
-                            dailyScheduleForTargetDay.removeAll {
-                                it.course == change.originalCourse && it.time == change.originalTime
-                            }
-                        }
-                        "modify" -> {
-                            if (change.isNew) {
-                                dailyScheduleForTargetDay.add(ClassItem(targetDayName, change.newTime, change.newCourse, change.newRoom))
-                            } else {
-                                dailyScheduleForTargetDay.replaceAll { c ->
-                                    if (c.course == change.originalCourse && c.time == change.originalTime) {
-                                        c.copy(
-                                            course = change.newCourse.ifEmpty { c.course },
-                                            time = change.newTime.ifEmpty { c.time },
-                                            room = change.newRoom.ifEmpty { c.room }
-                                        )
-                                    } else {
-                                        c
+                    if (i == 0) {
+                        dailyChanges[targetDayName]?.forEach { change ->
+                            try {
+                                when (change.type) {
+                                    "cancel" -> {
+                                        dailyScheduleForTargetDay.removeAll {
+                                            it.course == change.originalCourse && it.time == change.originalTime
+                                        }
+                                    }
+                                    "modify" -> {
+                                        if (change.isNew) {
+                                            dailyScheduleForTargetDay.add(ClassItem(targetDayName, change.newTime, change.newCourse, change.newRoom))
+                                        } else {
+                                            dailyScheduleForTargetDay.replaceAll { c ->
+                                                if (c.course == change.originalCourse && c.time == change.originalTime) {
+                                                    c.copy(
+                                                        course = change.newCourse.ifEmpty { c.course },
+                                                        time = change.newTime.ifEmpty { c.time },
+                                                        room = change.newRoom.ifEmpty { c.room }
+                                                    )
+                                                } else {
+                                                    c
+                                                }
+                                            }
+                                        }
                                     }
                                 }
+                            } catch (e: Exception) {
+                                Log.e("MainActivity", "Erreur lors de l'application des changements quotidiens pour $targetDayName", e)
                             }
                         }
                     }
+
+                    dailyScheduleForTargetDay.sortBy { 
+                        try {
+                            val (h, m) = it.time.split(":").map { it.toInt() }
+                            h * 60 + m
+                        } catch (e: Exception) {
+                            Log.w("MainActivity", "Format de temps invalide lors du tri: ${it.time}")
+                            Int.MAX_VALUE
+                        }
+                    }
+
+                    if (i == 0) {
+                        val todaySchedule = dailyScheduleForTargetDay.filter { classItem ->
+                            try {
+                                val (h, m) = classItem.time.split(":").map { it.toInt() }
+                                val classTimeInMinutes = h * 60 + m
+                                classTimeInMinutes > currentTimeInMinutes
+                            } catch (e: Exception) {
+                                Log.w("MainActivity", "Format de temps invalide lors du filtrage: ${classItem.time}")
+                                false
+                            }
+                        }
+                        upcomingClasses.addAll(todaySchedule)
+                    } else {
+                        upcomingClasses.addAll(dailyScheduleForTargetDay)
+                    }
+
+                    if (upcomingClasses.isNotEmpty()) {
+                        break
+                    }
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Erreur lors du traitement du jour $i", e)
+                    continue
                 }
             }
 
-            dailyScheduleForTargetDay.forEach { classItem ->
-                val (hour, minute) = classItem.time.split(":").map { it.toInt() }
-                val classCalendar = Calendar.getInstance().apply {
-                    timeInMillis = targetCalendar.timeInMillis
-                    set(Calendar.HOUR_OF_DAY, hour)
-                    set(Calendar.MINUTE, minute)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
+            if (upcomingClasses.isNotEmpty()) {
+                val nextClass = upcomingClasses.first()
+                nextCourseText.text = nextClass.course
+                nextCourseTime.text = "${nextClass.day} à ${nextClass.time} (${nextClass.room})"
 
-                if (classCalendar.timeInMillis > now.timeInMillis) {
-                    upcomingClasses.add(classItem.copy(dateTime = classCalendar.timeInMillis))
+                try {
+                    val (h, m) = nextClass.time.split(":").map { it.toInt() }
+                    val nextClassTimeInMinutes = h * 60 + m
+                    val minutesLeft = nextClassTimeInMinutes - currentTimeInMinutes
+                    val hoursLeft = minutesLeft / 60
+                    val remainingMinutes = minutesLeft % 60
+
+                    if (minutesLeft > 0) {
+                        timeLeftText.text = "Dans $hoursLeft h $remainingMinutes min"
+                        timeLeftText.visibility = View.VISIBLE
+                    } else {
+                        timeLeftText.visibility = View.GONE
+                    }
+                } catch (e: Exception) {
+                    Log.w("MainActivity", "Erreur lors du calcul du temps restant pour ${nextClass.time}", e)
+                    timeLeftText.visibility = View.GONE
                 }
+            } else {
+                nextCourseText.text = "Aucun cours à venir"
+                nextCourseTime.text = ""
+                timeLeftText.visibility = View.GONE
             }
-        }
-
-        upcomingClasses.sortBy { it.dateTime }
-
-        val nextClass = upcomingClasses.firstOrNull {
-            it.dateTime > now.timeInMillis && it.course != INTERNAL_DAILY_REMINDER_COURSE_NAME
-        }
-
-        if (nextClass != null) {
-            val timeDiff = nextClass.dateTime - now.timeInMillis
-            val hours = TimeUnit.MILLISECONDS.toHours(timeDiff)
-            val minutes = TimeUnit.MILLISECONDS.toMinutes(timeDiff) % 60
-            val seconds = TimeUnit.MILLISECONDS.toSeconds(timeDiff) % 60
-
-            nextCourseText.text = "${nextClass.course} en salle ${nextClass.room}"
-            nextCourseTime.text = "(${nextClass.day} à ${nextClass.time})"
-            timeLeftText.text = "Commence dans : ${if (hours > 0) "${hours}h " else ""}${minutes}m ${seconds}s"
-            timeLeftText.visibility = View.VISIBLE
-        } else {
-            nextCourseText.text = "Aucun cours à venir."
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Erreur critique dans findAndDisplayNextClassAndUI", e)
+            nextCourseText.text = "Erreur de chargement"
             nextCourseTime.text = ""
             timeLeftText.visibility = View.GONE
         }
     }
-
 
     // --- Affichage de l'emploi du temps du jour ---
     private fun updateTodayScheduleDisplay() {
@@ -845,12 +1246,17 @@ class MainActivity : AppCompatActivity() {
         builder.setView(dialogView)
         val dialog = builder.create()
 
-        val addDayInput: EditText = dialogView.findViewById(R.id.addDayInput)
+        val addDayInput: Spinner = dialogView.findViewById(R.id.addDayInput)
         val addTimeInput: EditText = dialogView.findViewById(R.id.addTimeInput)
         val addCourseInput: EditText = dialogView.findViewById(R.id.addCourseInput)
         val addRoomInput: EditText = dialogView.findViewById(R.id.addRoomInput)
         val addClassButton: Button = dialogView.findViewById(R.id.addClassButton)
         val annualScheduleRecyclerView: RecyclerView = dialogView.findViewById(R.id.annualScheduleRecyclerView)
+
+        // Configurer le Spinner pour les jours de la semaine
+        val daysAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, daysOfWeek)
+        daysAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        addDayInput.adapter = daysAdapter
 
         var annualScheduleAdapterInstance: ClassAdapter? = null
 
@@ -890,12 +1296,38 @@ class MainActivity : AppCompatActivity() {
         })
 
         addClassButton.setOnClickListener {
-            val day = addDayInput.text.toString().trim()
-            val time = addTimeInput.text.toString().trim()
-            val course = addCourseInput.text.toString().trim()
-            val room = addRoomInput.text.toString().trim()
+            try {
+                val day = addDayInput.selectedItem?.toString() ?: ""
+                val time = addTimeInput.text.toString().trim()
+                val course = addCourseInput.text.toString().trim()
+                val room = addRoomInput.text.toString().trim()
 
-            if (day.isNotEmpty() && time.isNotEmpty() && course.isNotEmpty() && room.isNotEmpty()) {
+                if (day.isEmpty() || time.isEmpty() || course.isEmpty() || room.isEmpty()) {
+                    Toast.makeText(this, "Veuillez remplir tous les champs.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                // Valider le format du temps
+                val timeParts = time.split(":")
+                if (timeParts.size != 2) {
+                    Toast.makeText(this, "Format d'heure invalide. Utilisez HH:MM.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                val hour = timeParts[0].toIntOrNull()
+                val minute = timeParts[1].toIntOrNull()
+
+                if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
+                    Toast.makeText(this, "Heure invalide. Utilisez une heure entre 00:00 et 23:59.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                // Valider que le jour est dans la liste des jours autorisés
+                if (!daysOfWeek.contains(day)) {
+                    Toast.makeText(this, "Jour invalide.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
                 val newClass = ClassItem(day, time, course, room)
                 schedule.add(newClass)
                 // Ajouter aussi dans la liste de la semaine active
@@ -913,14 +1345,15 @@ class MainActivity : AppCompatActivity() {
                     }
                 })
                 Toast.makeText(this, "Cours ajouté !", Toast.LENGTH_SHORT).show()
-                addDayInput.text.clear()
                 addTimeInput.text.clear()
                 addCourseInput.text.clear()
                 addRoomInput.text.clear()
+                addDayInput.setSelection(0)
                 NotificationHelper.scheduleNextClassNotification(this)
                 Log.d("MainActivity", "Cours ajouté: $newClass")
-            } else {
-                Toast.makeText(this, "Veuillez remplir tous les champs.", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Erreur lors de l'ajout d'un cours", e)
+                Toast.makeText(this, "Erreur lors de l'ajout du cours.", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -1319,105 +1752,6 @@ class MainActivity : AppCompatActivity() {
         }
         
         popupMenu.show()
-    }
-    
-    // NOUVELLE FONCTION : Affiche le dialogue d'importation PDF
-    private fun showImportPdfDialog() {
-        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_import_pdf, null)
-        val builder = AlertDialog.Builder(this)
-        builder.setView(dialogView)
-        val dialog = builder.create()
-        
-        val selectPdfButton: Button = dialogView.findViewById(R.id.selectPdfButton)
-        val selectedFileText: TextView = dialogView.findViewById(R.id.selectedFileText)
-        val importButton: Button = dialogView.findViewById(R.id.importButton)
-        val cancelButton: Button = dialogView.findViewById(R.id.cancelButton)
-        val importProgressBar: ProgressBar = dialogView.findViewById(R.id.importProgressBar)
-        val importStatusText: TextView = dialogView.findViewById(R.id.importStatusText)
-        
-        // Afficher le nom du fichier sélectionné
-        selectedPdfUri?.let { uri ->
-            val fileName = uri.lastPathSegment ?: "Fichier PDF"
-            selectedFileText.text = "Fichier sélectionné: $fileName"
-            importButton.isEnabled = true
-        }
-        
-        // Bouton pour sélectionner un autre fichier
-        selectPdfButton.setOnClickListener {
-            selectPdfLauncher.launch("application/pdf")
-            dialog.dismiss()
-        }
-        
-        // Bouton d'importation
-        importButton.setOnClickListener {
-            importPdfFile(uri = selectedPdfUri!!, dialog, importProgressBar, importStatusText, importButton)
-        }
-        
-        // Bouton d'annulation
-        cancelButton.setOnClickListener {
-            dialog.dismiss()
-        }
-        
-        dialog.show()
-    }
-    
-    // NOUVELLE FONCTION : Importe le fichier PDF sélectionné
-    private fun importPdfFile(uri: Uri, dialog: AlertDialog, progressBar: ProgressBar, statusText: TextView, importButton: Button) {
-        progressBar.visibility = View.VISIBLE
-        importButton.isEnabled = false
-        statusText.text = "Importation en cours..."
-        
-        // Exécuter l'importation dans un thread séparé
-        Thread {
-            try {
-                val inputStream = contentResolver.openInputStream(uri)
-                val courses = pdfParser.parsePdf(inputStream!!)
-                inputStream?.close()
-                
-                // Mettre à jour l'UI sur le thread principal
-                runOnUiThread {
-                    progressBar.visibility = View.GONE
-                    
-                    if (courses.isNotEmpty()) {
-                        // Ajouter les cours importés à la semaine active
-                        val coursesWithWeek = courses.map { it.copy(week = currentWeek) }
-                        schedule.addAll(coursesWithWeek)
-                        
-                        // Mettre à jour la liste de la semaine active
-                        when (currentWeek) {
-                            1 -> week1Schedule.addAll(coursesWithWeek)
-                            2 -> week2Schedule.addAll(coursesWithWeek)
-                        }
-                        
-                        saveData()
-                        updateTodayScheduleDisplay()
-                        
-                        statusText.text = "${courses.size} cours importés dans la semaine $currentWeek !"
-                        statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_dark))
-                        
-                        // Fermer le dialogue après 2 secondes
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            dialog.dismiss()
-                            Toast.makeText(this, "${courses.size} cours importés dans la semaine $currentWeek !", Toast.LENGTH_LONG).show()
-                        }, 2000)
-                        
-                    } else {
-                        statusText.text = "Aucun cours trouvé dans le PDF. Vérifiez le format."
-                        statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark))
-                        importButton.isEnabled = true
-                    }
-                }
-                
-            } catch (e: Exception) {
-                runOnUiThread {
-                    progressBar.visibility = View.GONE
-                    statusText.text = "Erreur lors de l'importation: ${e.message}"
-                    statusText.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark))
-                    importButton.isEnabled = true
-                    Log.e("MainActivity", "Erreur lors de l'importation PDF", e)
-                }
-            }
-        }.start()
     }
     
     // NOUVELLE FONCTION : Affiche le dialogue de suppression en masse

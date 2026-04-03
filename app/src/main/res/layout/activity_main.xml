@@ -166,7 +166,7 @@
                     android:textColor="@color/text_primary"
                     android:layout_marginBottom="16dp" />
 
-                <!-- Première ligne -->
+                <!-- Ligne 1 : Gérer EDT + Modifications -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -198,7 +198,7 @@
                         android:textColor="@color/white" />
                 </LinearLayout>
 
-                <!-- Deuxième ligne -->
+                <!-- Ligne 2 : Importer Pronote + Supprimer -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -206,15 +206,15 @@
                     android:layout_marginBottom="12dp">
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/importPdfButton"
+                        android:id="@+id/importPronoteButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginEnd="6dp"
-                        android:text="Importer PDF"
+                        android:text="📱 Importer Pronote"
                         android:textSize="14sp"
                         app:cornerRadius="12dp"
-                        app:backgroundTint="@color/info"
+                        app:backgroundTint="@color/primary"
                         android:textColor="@color/white" />
 
                     <com.google.android.material.button.MaterialButton
@@ -227,6 +227,38 @@
                         android:textSize="14sp"
                         app:cornerRadius="12dp"
                         app:backgroundTint="@color/error"
+                        android:textColor="@color/white" />
+                </LinearLayout>
+
+                <!-- Ligne 3 : Exporter + Jours de cours -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="12dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/exportScheduleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="6dp"
+                        android:text="Exporter EDT"
+                        android:textSize="14sp"
+                        app:cornerRadius="12dp"
+                        app:backgroundTint="@color/success"
+                        android:textColor="@color/white" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/setCourseDaysButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="Jours de cours"
+                        android:textSize="14sp"
+                        app:cornerRadius="12dp"
+                        app:backgroundTint="@color/info"
                         android:textColor="@color/white" />
                 </LinearLayout>
             </LinearLayout>
@@ -285,16 +317,6 @@
                             android:textColor="@color/white"
                             android:layout_marginStart="6dp" />
                     </LinearLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/setCourseDaysButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:text="Jours de cours"
-                        android:textSize="14sp"
-                        app:cornerRadius="8dp"
-                        app:backgroundTint="@color/info"
-                        android:textColor="@color/white" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

@@ -118,7 +118,11 @@ object NotificationHelper {
     // Fonction principale pour planifier la prochaine notification (cours ou rappel quotidien)
     fun scheduleNextClassNotification(context: Context) {
         val sharedPreferences = context.getSharedPreferences("ClassSchedulerApp", Context.MODE_PRIVATE)
-        val scheduleJson = sharedPreferences.getString("classSchedule", null)
+        // Lire la semaine active (week1Schedule ou week2Schedule selon currentWeek)
+        val currentWeek = sharedPreferences.getInt("currentWeek", 1)
+        val scheduleKey = if (currentWeek == 2) "week2Schedule" else "week1Schedule"
+        val scheduleJson = sharedPreferences.getString(scheduleKey, null)
+            ?: sharedPreferences.getString("classSchedule", null) // fallback ancien format
         val dailyChangesJson = sharedPreferences.getString("dailyClassChanges", null)
         // Charger les jours de cours définis par l'utilisateur
         val courseDays = sharedPreferences.getStringSet("courseDays", null)?.toSet() ?: daysOfWeek.toSet() // Par défaut, tous les jours sont des jours de cours
@@ -213,7 +217,13 @@ object NotificationHelper {
                     set(Calendar.MILLISECOND, 0)
                 }
 
-                if (classCalendar.timeInMillis > now.timeInMillis) { // Seulement les cours futurs
+                // Exclure les cours dont l'heure réelle est déjà passée OU dans moins de (délai de rappel + 30s)
+                // Cela évite la boucle infinie : après avoir envoyé la notif à T-délai,
+                // le cours est encore "futur" mais sa notif serait immédiate → spam
+                val reminderDelayMs = sharedPreferences.getInt("reminderDelayMinutes", 5)
+                    .toLong() * 60 * 1000
+                val minFutureThreshold = now.timeInMillis + reminderDelayMs + 30_000L
+                if (classCalendar.timeInMillis > minFutureThreshold) {
                     upcomingEvents.add(classItem.copy(dateTime = classCalendar.timeInMillis))
                 }
             }
