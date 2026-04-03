@@ -9,8 +9,8 @@ FranWan est partit d'un projet existant, commencé au lycée, par un groupe de 3
 
 Dans les prochaines mises à jours de FranWan, de nouvelles fonctionnalités devraient arrivés :
 
-- Modification du système d'importation via PDF pour le format Pronote
-- Possibilité d'exporter son emploi du temps FranWan
+- Ajustement du système d'export en ICS
+- Ajout de sélecteurs de cours
 
 ### Responsabilité
 
