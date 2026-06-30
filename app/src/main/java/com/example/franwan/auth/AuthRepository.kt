@@ -2,18 +2,29 @@ package com.example.franwan.auth
 
 import android.util.Log
 import com.example.franwan.network.LoginRequest
+import com.example.franwan.network.LoginResponse
 import com.example.franwan.network.NetworkModule
 
 class AuthRepository(private val sessionManager: SessionManager) {
-    suspend fun login(email: String, password: String): Result<Unit> {
+
+    // Mis à jour pour accepter l'action (request_otp / verify_otp) et le code optionnel
+    suspend fun login(
+        action: String,
+        email: String,
+        password: String? = null,
+        code: String? = null
+    ): Result<LoginResponse> {
         return try {
-            val response = NetworkModule.api.login(LoginRequest(email, password))
+            val response = NetworkModule.api.login(LoginRequest(action, email, password, code))
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body != null) {
-                    sessionManager.saveAuthToken(body.token)
-                    body.user.username.let { sessionManager.saveUserDisplayName(it) }
-                    Result.success(Unit)
+                    if (body.success) {
+                        // On ne sauvegarde le token et l'utilisateur que si la connexion finale réussit (Étape 2)
+                        body.token?.let { sessionManager.saveAuthToken(it) }
+                        body.user?.username?.let { sessionManager.saveUserDisplayName(it) }
+                    }
+                    Result.success(body)
                 } else {
                     Result.failure(IllegalStateException("Réponse vide"))
                 }
@@ -23,10 +34,6 @@ class AuthRepository(private val sessionManager: SessionManager) {
             }
         } catch (e: Exception) {
             Log.e("AuthRepository", "Login error: ${e.message}", e)
-            // Afficher plus de détails sur l'erreur
-            if (e.message?.contains("malformed JSON") == true) {
-                Log.e("AuthRepository", "L'API renvoie probablement du HTML au lieu de JSON (anti-bot InfinityFree)")
-            }
             Result.failure(e)
         }
     }
@@ -48,5 +55,3 @@ class AuthRepository(private val sessionManager: SessionManager) {
         }
     }
 }
-
-

@@ -8,15 +8,18 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 
 data class LoginRequest(
+    @SerializedName("action") val action: String,
     @SerializedName("email") val email: String,
-    @SerializedName("password") val password: String
+    @SerializedName("password") val password: String? = null,
+    @SerializedName("code") val code: String? = null
 )
 
 data class LoginResponse(
     @SerializedName("success") val success: Boolean,
     @SerializedName("message") val message: String,
-    @SerializedName("token") val token: String,
-    @SerializedName("user") val user: UserData
+    @SerializedName("step") val step: String? = null,
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("user") val user: UserData? = null
 )
 
 data class UserData(
@@ -26,11 +29,10 @@ data class UserData(
 )
 
 interface ApiService {
-    @POST("auth/login")
+    // CORRECTION : Comme ton URL de base inclut déjà "/api", on met juste le chemin restant
+    @POST("auth/login.php")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
 
     @GET("auth/me")
     suspend fun me(@Header("Authorization") bearerToken: String): Response<LoginResponse>
 }
-
-

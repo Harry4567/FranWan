@@ -13,7 +13,6 @@
         android:padding="32dp"
         android:gravity="center">
 
-        <!-- Logo et titre -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -40,14 +39,13 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Gérez votre emploi du temps en toute simplicité"
+                android:text="Gerez votre emploi du temps en toute simplicite"
                 android:textSize="16sp"
                 android:textColor="@color/text_secondary"
                 android:gravity="center"
                 android:maxLines="2" />
         </LinearLayout>
 
-        <!-- Formulaire de connexion -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -95,6 +93,7 @@
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/passwordInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="24dp"
@@ -114,6 +113,31 @@
                         android:layout_height="wrap_content"
                         android:hint="Mot de passe"
                         android:inputType="textPassword"
+                        android:textColor="@color/text_primary" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/otpInputLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="24dp"
+                    android:visibility="gone"
+                    app:boxBackgroundMode="outline"
+                    app:boxCornerRadiusTopStart="12dp"
+                    app:boxCornerRadiusTopEnd="12dp"
+                    app:boxCornerRadiusBottomStart="12dp"
+                    app:boxCornerRadiusBottomEnd="12dp"
+                    app:boxStrokeColor="@color/primary"
+                    app:hintTextColor="@color/primary"
+                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/otpCodeInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Code de securite (Recu par e-mail)"
+                        android:inputType="number"
+                        android:maxLength="6"
                         android:textColor="@color/text_primary" />
                 </com.google.android.material.textfield.TextInputLayout>
 
@@ -139,7 +163,6 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Options alternatives -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -150,7 +173,7 @@
                 android:id="@+id/registerLink"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Pas de compte ? Créez en un ici"
+                android:text="Pas de compte ? Creez en un ici"
                 android:textColor="@color/primary"
                 android:textSize="16sp"
                 android:clickable="true"
@@ -163,7 +186,7 @@
                 android:id="@+id/guestButton"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:text="Continuer en tant qu'invité"
+                android:text="Continuer en tant qu'invite"
                 android:textSize="14sp"
                 app:cornerRadius="12dp"
                 app:backgroundTint="@color/surface_light"
@@ -177,7 +200,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
-                android:text="En cas d'erreur TimeOut, veuillez attendre 30 secondes/1 minute puis réessayez"
+                android:text="En cas d'erreur TimeOut, veuillez attendre 30 secondes/1 minute puis reessayez"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
                 android:gravity="center"
@@ -187,5 +210,3 @@
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
-
-

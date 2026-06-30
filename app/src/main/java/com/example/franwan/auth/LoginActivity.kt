@@ -21,6 +21,11 @@ import kotlinx.coroutines.launch
 class LoginActivity : AppCompatActivity() {
     private lateinit var emailInput: EditText
     private lateinit var passwordInput: EditText
+    private lateinit var otpCodeInput: EditText
+
+    private lateinit var passwordInputLayout: View
+    private lateinit var otpInputLayout: View
+
     private lateinit var loginButton: Button
     private lateinit var loader: ProgressBar
     private lateinit var registerLink: TextView
@@ -31,6 +36,8 @@ class LoginActivity : AppCompatActivity() {
 
     private lateinit var sessionManager: SessionManager
     private lateinit var repository: AuthRepository
+
+    private var isOtpRequired = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +54,11 @@ class LoginActivity : AppCompatActivity() {
 
         emailInput = findViewById(R.id.emailInput)
         passwordInput = findViewById(R.id.passwordInput)
+        otpCodeInput = findViewById(R.id.otpCodeInput)
+
+        passwordInputLayout = findViewById(R.id.passwordInputLayout)
+        otpInputLayout = findViewById(R.id.otpInputLayout)
+
         loginButton = findViewById(R.id.loginButton)
         loader = findViewById(R.id.loginLoader)
         registerLink = findViewById(R.id.registerLink)
@@ -54,11 +66,21 @@ class LoginActivity : AppCompatActivity() {
 
         loginButton.setOnClickListener {
             val email = emailInput.text.toString().trim()
-            val password = passwordInput.text.toString().trim()
-            if (email.isEmpty() || password.isEmpty()) {
-                Toast.makeText(this, "Veuillez remplir email et mot de passe", Toast.LENGTH_SHORT).show()
+
+            if (!isOtpRequired) {
+                val password = passwordInput.text.toString().trim()
+                if (email.isEmpty() || password.isEmpty()) {
+                    Toast.makeText(this, "Veuillez remplir email et mot de passe", Toast.LENGTH_SHORT).show()
+                } else {
+                    doRequestOtp(email, password)
+                }
             } else {
-                doLogin(email, password)
+                val code = otpCodeInput.text.toString().trim()
+                if (code.length != 6) {
+                    Toast.makeText(this, "Veuillez entrer un code valide à 6 chiffres", Toast.LENGTH_SHORT).show()
+                } else {
+                    doVerifyOtp(email, code)
+                }
             }
         }
 
@@ -72,25 +94,55 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun doLogin(email: String, password: String) {
+    private fun doRequestOtp(email: String, password: String) {
         setLoading(true)
         uiScope.launch {
-            val result = repository.login(email, password)
+            val result = repository.login(action = "request_otp", email = email, password = password)
             setLoading(false)
-            result.onSuccess {
-                Toast.makeText(this@LoginActivity, "Connexion réussie", Toast.LENGTH_SHORT).show()
-                startActivity(Intent(this@LoginActivity, MainActivity::class.java))
-                finish()
-            }.onFailure { e ->
-                val errorMsg = when {
-                    e.message?.contains("malformed JSON") == true -> "Erreur: L'API renvoie du HTML (anti-bot InfinityFree)"
-                    e.message?.contains("400") == true -> "Erreur 400: Requête invalide"
-                    e.message?.contains("401") == true -> "Erreur 401: Identifiants incorrects"
-                    else -> "Échec: ${e.message}"
+            result.onSuccess { response ->
+                if (response.success && response.step == "otp_required") {
+                    isOtpRequired = true
+                    passwordInputLayout.visibility = View.GONE
+                    otpInputLayout.visibility = View.VISIBLE
+                    loginButton.text = "Confirmer le code"
+                    Toast.makeText(this@LoginActivity, response.message, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@LoginActivity, response.message, Toast.LENGTH_SHORT).show()
                 }
-                Toast.makeText(this@LoginActivity, errorMsg, Toast.LENGTH_LONG).show()
+            }.onFailure { e ->
+                handleNetworkError(e)
             }
         }
+    }
+
+    private fun doVerifyOtp(email: String, code: String) {
+        setLoading(true)
+        uiScope.launch {
+            val result = repository.login(action = "verify_otp", email = email, code = code)
+            setLoading(false)
+            result.onSuccess { response ->
+                if (response.success) {
+                    Toast.makeText(this@LoginActivity, "Connexion réussie", Toast.LENGTH_SHORT).show()
+                    startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                    finish()
+                } else {
+                    Toast.makeText(this@LoginActivity, response.message, Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure { e ->
+                handleNetworkError(e)
+            }
+        }
+    }
+
+    private fun handleNetworkError(e: Throwable) {
+        val errorMsg = when {
+            e.message?.contains("malformed JSON") == true -> "Erreur: L'API renvoie du HTML (anti-bot InfinityFree)"
+            e.message?.contains("400") == true -> "Erreur 400: Requête invalide"
+            e.message?.contains("401") == true -> "Erreur 401: Identifiants incorrects"
+            e.message?.contains("404") == true -> "Erreur 404: Fichier PHP introuvable à cette adresse"
+            else -> "Échec: ${e.message}"
+        }
+        Toast.makeText(this@LoginActivity, errorMsg, Toast.LENGTH_LONG).show()
     }
 
     private fun setLoading(isLoading: Boolean) {
@@ -116,5 +168,3 @@ class LoginActivity : AppCompatActivity() {
         job.cancel()
     }
 }
-
-
